@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PixelShrink — Smart Image Compressor & Resizer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="bg-glow bg-glow-1"></div>
+<div class="bg-glow bg-glow-2"></div>
+
+<div class="container">
+    <header class="header">
+        <div class="badge">Privacy-First Local Engine</div>
+        <h1>Pixel<span>Shrink</span></h1>
+        <p>Compress &amp; resize images cleanly in seconds — zero ads, zero watermarks.</p>
+    </header>
+
+    <main class="workspace">
+        <!-- Left Panel: Upload & Settings -->
+        <section class="card controls-card">
+            <div id="dropZone" class="drop-zone">
+                <input type="file" id="fileInput" accept="image/jpeg,image/png,image/bmp,image/webp" hidden />
+                <div class="drop-icon">
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="17 8 12 3 7 8"/>
+                        <line x1="12" y1="3" x2="12" y2="15"/>
+                    </svg>
+                </div>
+                <h3>Drop your image here</h3>
+                <p>or <span class="browse-link">browse from device</span></p>
+                <small>Supports JPG, PNG, BMP up to 20MB</small>
+            </div>
+
+            <div id="selectedMeta" class="selected-meta hidden">
+                <span id="fileNameLabel" class="file-name">image.jpg</span>
+                <span id="fileInfoLabel" class="file-dims">0 × 0 • 0 KB</span>
+            </div>
+
+            <div class="settings-group">
+                <div class="setting-row">
+                    <label for="formatSelect">Output Format</label>
+                    <select id="formatSelect">
+                        <option value="jpg" selected>JPG (Smallest File Size)</option>
+                        <option value="png">PNG (Keep Transparency)</option>
+                    </select>
+                </div>
+
+                <div class="setting-row" id="qualityGroup">
+                    <div class="label-between">
+                        <label for="qualitySlider">Compression Quality</label>
+                        <span id="qualityValue" class="pill">75%</span>
+                    </div>
+                    <input type="range" id="qualitySlider" min="10" max="100" value="75" />
+                    <div class="range-hints">
+                        <span>Smaller File</span>
+                        <span>Balanced</span>
+                        <span>Best Quality</span>
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <label>Resize Presets (Optional)</label>
+                    <div class="preset-chips">
+                        <button type="button" class="chip active" data-width="">Original</button>
+                        <button type="button" class="chip" data-width="1920">HD (1920px)</button>
+                        <button type="button" class="chip" data-width="1080">Social (1080px)</button>
+                        <button type="button" class="chip" data-width="500">Thumb (500px)</button>
+                    </div>
+                </div>
+
+                <div class="dimensions-grid">
+                    <div class="input-box">
+                        <label for="widthInput">Width (px)</label>
+                        <input type="number" id="widthInput" placeholder="Auto" min="1" max="10000" />
+                    </div>
+                    <div class="input-box">
+                        <label for="heightInput">Height (px)</label>
+                        <input type="number" id="heightInput" placeholder="Auto" min="1" max="10000" />
+                    </div>
+                </div>
+
+                <label class="checkbox-row">
+                    <input type="checkbox" id="lockAspect" checked />
+                    <span>Keep original aspect ratio automatically</span>
+                </label>
+            </div>
+
+            <button id="compressBtn" class="btn-primary" disabled>
+                <span id="btnText">Select an Image First</span>
+                <span id="btnSpinner" class="spinner hidden"></span>
+            </button>
+            <p id="errorMsg" class="error-msg hidden"></p>
+        </section>
+
+        <!-- Right Panel: Preview & Result -->
+        <section class="card preview-card">
+            <div class="preview-header">
+                <h2>Live Comparison</h2>
+                <span id="savingsBadge" class="savings-badge hidden">0% Saved</span>
+            </div>
+
+            <div id="emptyPreview" class="empty-preview">
+                <p>Upload an image on the left to preview original vs. compressed size.</p>
+            </div>
+
+            <div id="comparisonBox" class="comparison-box hidden">
+                <div class="preview-pane">
+                    <span class="pane-tag">Original</span>
+                    <img id="originalPreview" alt="Original preview" />
+                    <div class="pane-stats" id="originalStats">-</div>
+                </div>
+
+                <div class="preview-pane">
+                    <span class="pane-tag success">Compressed</span>
+                    <img id="compressedPreview" alt="Compressed preview" class="hidden" />
+                    <div id="waitingCompressed" class="waiting-box">Click Compress to generate</div>
+                    <div class="pane-stats" id="compressedStats">-</div>
+                </div>
+            </div>
+
+            <a id="downloadBtn" class="btn-download hidden" download>
+                Download Compressed Image
+            </a>
+        </section>
+    </main>
+
+    <!-- History Table -->
+    <section class="card history-card">
+        <div class="history-header">
+            <div>
+                <h2>Recent Compressions</h2>
+                <p>Saved in your local Spring Boot H2 database</p>
+            </div>
+            <button id="clearHistoryBtn" class="btn-ghost">Clear History</button>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>File Name</th>
+                    <th>Format</th>
+                    <th>Dimensions</th>
+                    <th>Original</th>
+                    <th>Compressed</th>
+                    <th>Saved</th>
+                </tr>
+                </thead>
+                <tbody id="historyBody">
+                <tr>
+                    <td colspan="6" class="empty-table">No compressions yet.</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
