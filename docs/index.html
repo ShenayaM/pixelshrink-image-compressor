@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PixelShrink — Smart Image Compressor & Resizer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+</head>
+<body>
+<div class="bg-glow bg-glow-1"></div>
+<div class="bg-glow bg-glow-2"></div>
+
+<div class="container">
+    <nav class="topbar">
+        <div class="brand">
+            <div class="brand-logo">P</div>
+            <div>
+                <span class="brand-name">Pixel<span>Shrink</span></span>
+                <span class="brand-tag">Privacy-First Browser Engine</span>
+            </div>
+        </div>
+
+        <div class="topbar-actions">
+            <div class="stat-pill" id="globalStatPill">
+                <span class="dot"></span>
+                <span id="globalSavedText">0 KB saved locally</span>
+            </div>
+            <button id="themeToggle" class="theme-btn" type="button" title="Toggle Dark/Light Mode">
+                <span id="themeIcon">☀️</span>
+            </button>
+        </div>
+    </nav>
+
+    <header class="hero">
+        <h1>Compress &amp; resize images <span>without losing clarity</span></h1>
+        <p>Drop a single photo to compare with an interactive split slider, or drop up to 20 photos at once to download a clean ZIP — 100% private in your browser.</p>
+    </header>
+
+    <main class="workspace">
+        <!-- Left Panel: Upload & Controls -->
+        <section class="card controls-card">
+            <div id="dropZone" class="drop-zone">
+                <input type="file" id="fileInput" accept="image/jpeg,image/png,image/bmp,image/webp" multiple hidden />
+                <div class="drop-icon">
+                    <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="17 8 12 3 7 8"/>
+                        <line x1="12" y1="3" x2="12" y2="15"/>
+                    </svg>
+                </div>
+                <h3>Drop 1 or multiple images here</h3>
+                <p>or <span class="browse-link">browse from device</span></p>
+                <small>JPG, PNG, BMP, WEBP • Up to 20 files in batch</small>
+            </div>
+
+            <div id="selectedMeta" class="selected-meta hidden">
+                <span id="fileNameLabel" class="file-name">image.jpg</span>
+                <span id="fileInfoLabel" class="file-dims">0 × 0 • 0 KB</span>
+            </div>
+
+            <div class="settings-group">
+                <div class="setting-row">
+                    <label>Output Format</label>
+                    <div class="segmented-control">
+                        <button type="button" class="seg-btn active" data-format="jpg">JPG (Smallest Size)</button>
+                        <button type="button" class="seg-btn" data-format="png">PNG (Transparent)</button>
+                    </div>
+                </div>
+
+                <div class="setting-row" id="qualityGroup">
+                    <div class="label-between">
+                        <label for="qualitySlider">Compression Quality</label>
+                        <span id="qualityValue" class="pill">75%</span>
+                    </div>
+                    <input type="range" id="qualitySlider" min="10" max="100" value="75" />
+                    <div class="range-hints">
+                        <span>Smallest</span>
+                        <span>Balanced</span>
+                        <span>Max Quality</span>
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <label>Quick Resize Presets</label>
+                    <div class="preset-chips">
+                        <button type="button" class="chip active" data-width="">Original</button>
+                        <button type="button" class="chip" data-width="1920">HD 1920px</button>
+                        <button type="button" class="chip" data-width="1080">Social 1080px</button>
+                        <button type="button" class="chip" data-width="500">Thumb 500px</button>
+                    </div>
+                </div>
+
+                <div class="dimensions-grid">
+                    <div class="input-box">
+                        <label for="widthInput">Width (px)</label>
+                        <input type="number" id="widthInput" placeholder="Auto" min="1" max="10000" />
+                    </div>
+                    <div class="input-box">
+                        <label for="heightInput">Height (px)</label>
+                        <input type="number" id="heightInput" placeholder="Auto" min="1" max="10000" />
+                    </div>
+                </div>
+
+                <label class="checkbox-row">
+                    <input type="checkbox" id="lockAspect" checked />
+                    <span>Keep original aspect ratio automatically</span>
+                </label>
+            </div>
+
+            <button id="compressBtn" class="btn-primary" disabled>
+                <span id="btnText">Select Image(s) First</span>
+                <span id="btnSpinner" class="spinner hidden"></span>
+            </button>
+            <p id="errorMsg" class="error-msg hidden"></p>
+        </section>
+
+        <!-- Right Panel: Interactive Compare / Batch Summary -->
+        <section class="card preview-card">
+            <div class="preview-header">
+                <h2 id="previewTitle">Interactive Preview</h2>
+                <span id="savingsBadge" class="savings-badge hidden">0% Saved</span>
+            </div>
+
+            <div id="emptyPreview" class="empty-preview">
+                <div class="empty-illustration">🖼️</div>
+                <p>Upload an image on the left to inspect quality with the <strong>Before / After</strong> slider, or drop multiple images for instant <strong>ZIP batch compression</strong>.</p>
+            </div>
+
+            <!-- Single Image Interactive Split Slider -->
+            <div id="singlePreviewSection" class="hidden">
+                <div id="compareSlider" class="compare-slider" style="--pos: 50%;">
+                    <img id="afterImg" class="compare-img" alt="Compressed image" />
+                    <div class="before-layer">
+                        <img id="beforeImg" class="compare-img" alt="Original image" />
+                    </div>
+                    <span class="slider-tag tag-left">Original</span>
+                    <span class="slider-tag tag-right" id="afterTag">Waiting...</span>
+                    <div class="compare-divider">
+                        <div class="compare-handle">↔</div>
+                    </div>
+                    <input type="range" id="splitRange" class="split-range-input" min="0" max="100" value="50" aria-label="Before and after comparison slider" />
+                </div>
+
+                <div class="stats-compare-grid">
+                    <div class="stat-card">
+                        <span class="stat-label">Original</span>
+                        <strong id="originalStats">-</strong>
+                    </div>
+                    <div class="stat-card highlight">
+                        <span class="stat-label">Compressed</span>
+                        <strong id="compressedStats">-</strong>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Multi-Image Batch Queue -->
+            <div id="batchPreviewSection" class="hidden">
+                <div class="batch-list" id="batchList"></div>
+                <div id="batchSummary" class="stats-compare-grid hidden">
+                    <div class="stat-card">
+                        <span class="stat-label">Total Original</span>
+                        <strong id="batchOrigStats">-</strong>
+                    </div>
+                    <div class="stat-card highlight">
+                        <span class="stat-label">Total Compressed (ZIP)</span>
+                        <strong id="batchCompStats">-</strong>
+                    </div>
+                </div>
+            </div>
+
+            <a id="downloadBtn" class="btn-download hidden" download>
+                Download Compressed Image
+            </a>
+        </section>
+    </main>
+
+    <!-- History Table -->
+    <section class="card history-card">
+        <div class="history-header">
+            <div>
+                <h2>Recent Compressions</h2>
+                <p>Last 10 optimizations saved locally in your browser</p>
+            </div>
+            <button id="clearHistoryBtn" class="btn-ghost" type="button">Clear History</button>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>File Name</th>
+                    <th>Format</th>
+                    <th>Dimensions</th>
+                    <th>Original</th>
+                    <th>Compressed</th>
+                    <th>Saved</th>
+                </tr>
+                </thead>
+                <tbody id="historyBody">
+                <tr>
+                    <td colspan="6" class="empty-table">No compressions yet.</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>
