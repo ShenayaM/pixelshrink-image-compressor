@@ -16,8 +16,12 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 @Service
 public class ImageService {
@@ -33,6 +37,14 @@ public class ImageService {
             String filename,
             String contentType,
             CompressionRecord record
+    ) {}
+
+    public record BatchCompressedResult(
+            byte[] zipData,
+            int count,
+            long totalOriginalBytes,
+            long totalCompressedBytes,
+            double savedPercentage
     ) {}
 
     public CompressedImageResult compressAndResize(
@@ -55,7 +67,6 @@ public class ImageService {
         int origWidth = originalImage.getWidth();
         int origHeight = originalImage.getHeight();
 
-        // Resize dimensions ගණනය කිරීම (Aspect ratio රැකගෙන)
         int newWidth = origWidth;
         int newHeight = origHeight;
 
@@ -78,8 +89,6 @@ public class ImageService {
 
         BufferedImage resizedImage = new BufferedImage(newWidth, newHeight, imageType);
         Graphics2D g2d = resizedImage.createGraphics();
-
-        // උසස් තත්ත්වයේ resize rendering settings
         g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
         g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
         g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -92,7 +101,6 @@ public class ImageService {
         g2d.drawImage(originalImage, 0, 0, newWidth, newHeight, null);
         g2d.dispose();
 
-        // Compress කිරීම
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         if (normalizedFormat.equals("jpg")) {
             float clampedQuality = Math.max(0.1f, Math.min(1.0f, quality));
@@ -142,6 +150,67 @@ public class ImageService {
         ));
 
         return new CompressedImageResult(compressedBytes, outputFilename, contentType, savedRecord);
+    }
+
+    public BatchCompressedResult compressBatch(
+            List<MultipartFile> files,
+            Integer targetWidth,
+            Integer targetHeight,
+            float quality,
+            String format
+    ) throws IOException {
+        if (files == null || files.isEmpty()) {
+            throw new IllegalArgumentException("කරුණාකර අවම වශයෙන් image 1ක්වත් තෝරන්න.");
+        }
+        if (files.size() > 20) {
+            throw new IllegalArgumentException("එකවර images 20කට වඩා compress කළ නොහැක.");
+        }
+
+        ByteArrayOutputStream zipBaos = new ByteArrayOutputStream();
+        Set<String> usedNames = new HashSet<>();
+        long totalOriginal = 0;
+        long totalCompressed = 0;
+        int count = 0;
+
+        try (ZipOutputStream zos = new ZipOutputStream(zipBaos)) {
+            for (MultipartFile file : files) {
+                if (file.isEmpty()) continue;
+
+                CompressedImageResult result = compressAndResize(file, targetWidth, targetHeight, quality, format);
+                String entryName = uniqueEntryName(result.filename(), usedNames);
+
+                zos.putNextEntry(new ZipEntry(entryName));
+                zos.write(result.data());
+                zos.closeEntry();
+
+                totalOriginal += file.getSize();
+                totalCompressed += result.data().length;
+                count++;
+            }
+        }
+
+        if (count == 0) {
+            throw new IllegalArgumentException("වලංගු image files කිසිවක් හමු නොවීය.");
+        }
+
+        double savedPct = totalOriginal > 0
+                ? Math.round(((double) (totalOriginal - totalCompressed) / totalOriginal) * 1000.0) / 10.0
+                : 0.0;
+
+        return new BatchCompressedResult(zipBaos.toByteArray(), count, totalOriginal, totalCompressed, savedPct);
+    }
+
+    private String uniqueEntryName(String filename, Set<String> usedNames) {
+        String candidate = filename;
+        int counter = 1;
+        while (!usedNames.add(candidate)) {
+            int dot = filename.lastIndexOf('.');
+            String base = dot > 0 ? filename.substring(0, dot) : filename;
+            String ext = dot > 0 ? filename.substring(dot) : "";
+            candidate = base + "_" + counter + ext;
+            counter++;
+        }
+        return candidate;
     }
 
     public List<CompressionRecord> getRecentHistory() {

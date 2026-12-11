@@ -2,6 +2,7 @@ package com.example.imagecompressor.controller;
 
 import com.example.imagecompressor.entity.CompressionRecord;
 import com.example.imagecompressor.service.ImageService;
+import com.example.imagecompressor.service.ImageService.BatchCompressedResult;
 import com.example.imagecompressor.service.ImageService.CompressedImageResult;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -49,6 +50,30 @@ public class ImageController {
                 "X-Original-Size, X-Compressed-Size, X-Saved-Percentage, X-Output-Width, X-Output-Height, Content-Disposition");
 
         return new ResponseEntity<>(result.data(), headers, HttpStatus.OK);
+    }
+
+    @PostMapping("/compress-batch")
+    public ResponseEntity<byte[]> compressBatch(
+            @RequestParam("files") List<MultipartFile> files,
+            @RequestParam(value = "width", required = false) Integer width,
+            @RequestParam(value = "height", required = false) Integer height,
+            @RequestParam(value = "quality", defaultValue = "0.75") float quality,
+            @RequestParam(value = "format", defaultValue = "jpg") String format
+    ) throws IOException {
+
+        BatchCompressedResult result = imageService.compressBatch(files, width, height, quality, format);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType("application/zip"));
+        headers.setContentDisposition(ContentDisposition.attachment().filename("pixelshrink_compressed.zip").build());
+        headers.add("X-Batch-Count", String.valueOf(result.count()));
+        headers.add("X-Original-Size", String.valueOf(result.totalOriginalBytes()));
+        headers.add("X-Compressed-Size", String.valueOf(result.totalCompressedBytes()));
+        headers.add("X-Saved-Percentage", String.valueOf(result.savedPercentage()));
+        headers.add("Access-Control-Expose-Headers",
+                "X-Batch-Count, X-Original-Size, X-Compressed-Size, X-Saved-Percentage, Content-Disposition");
+
+        return new ResponseEntity<>(result.zipData(), headers, HttpStatus.OK);
     }
 
     @GetMapping("/history")
